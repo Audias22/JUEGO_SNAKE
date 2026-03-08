@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake IA — Agente Inteligente</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  :root {
+    --bg: #030a06;
+    --grid: #071a0c;
+    --green: #00ff41;
+    --green-dim: #00802a;
+    --green-glow: #00ff4155;
+    --cyan: #00e5ff;
+    --red: #ff1744;
+    --yellow: #ffe600;
+    --panel: #040d07;
+    --border: #00ff4130;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    overflow-x: hidden;
+  }
+
+  /* Scanlines overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,255,65,0.015) 3px,
+      rgba(0,255,65,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  h1 {
+    font-family: 'Orbitron', monospace;
+    font-size: clamp(1.1rem, 3vw, 1.8rem);
+    font-weight: 900;
+    letter-spacing: 0.15em;
+    color: var(--green);
+    text-shadow: 0 0 20px var(--green), 0 0 40px var(--green-glow);
+    margin-bottom: 4px;
+    text-align: center;
+  }
+
+  .subtitle {
+    font-size: 0.7rem;
+    color: var(--green-dim);
+    letter-spacing: 0.2em;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+
+  .main-layout {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    justify-content: center;
+    width: 100%;
+    max-width: 980px;
+  }
+
+  .canvas-wrap {
+    position: relative;
+    border: 1px solid var(--green-dim);
+    box-shadow: 0 0 30px var(--green-glow), inset 0 0 30px rgba(0,255,65,0.03);
+    background: var(--grid);
+  }
+
+  canvas {
+    display: block;
+  }
+
+  .side-panel {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 420px;
+    flex-shrink: 0;
+  }
+
+  .panel-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 8px 10px;
+    box-shadow: 0 0 10px rgba(0,255,65,0.05);
+  }
+
+  .panel-box h3 {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.52rem;
+    letter-spacing: 0.2em;
+    color: var(--green-dim);
+    margin-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 4px;
+  }
+
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.68rem;
+    margin-bottom: 3px;
+    align-items: center;
+  }
+
+  .stat-label { color: var(--green-dim); }
+  .stat-value {
+    color: var(--green);
+    text-shadow: 0 0 8px var(--green);
+    font-weight: bold;
+  }
+  .stat-value.cyan { color: var(--cyan); text-shadow: 0 0 8px var(--cyan); }
+  .stat-value.yellow { color: var(--yellow); text-shadow: 0 0 8px var(--yellow); }
+  .stat-value.red { color: var(--red); text-shadow: 0 0 8px var(--red); }
+
+  .btn {
+    width: 100%;
+    padding: 7px;
+    background: transparent;
+    border: 1px solid var(--green);
+    color: var(--green);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: all 0.15s;
+    text-transform: uppercase;
+  }
+
+  .btn:hover {
+    background: var(--green);
+    color: var(--bg);
+    box-shadow: 0 0 20px var(--green-glow);
+  }
+
+  .btn.active {
+    background: var(--green);
+    color: var(--bg);
+    box-shadow: 0 0 20px var(--green-glow);
+  }
+
+  .btn.danger {
+    border-color: var(--red);
+    color: var(--red);
+  }
+  .btn.danger:hover {
+    background: var(--red);
+    color: var(--bg);
+    box-shadow: 0 0 20px rgba(255,23,68,0.4);
+  }
+
+  .speed-row {
+    display: flex;
+    gap: 4px;
+  }
+  .speed-btn {
+    flex: 1;
+    padding: 6px 0;
+    background: transparent;
+    border: 1px solid var(--green-dim);
+    color: var(--green-dim);
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .speed-btn.active, .speed-btn:hover {
+    border-color: var(--green);
+    color: var(--green);
+    background: rgba(0,255,65,0.1);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.62rem;
+    margin-bottom: 3px;
+    color: var(--green-dim);
+  }
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .algo-desc {
+    font-size: 0.6rem;
+    color: var(--green-dim);
+    line-height: 1.5;
+  }
+  .algo-desc span {
+    color: var(--cyan);
+  }
+
+  .toggle-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .toggle-label { font-size: 0.72rem; color: var(--green-dim); }
+
+  .toggle {
+    position: relative;
+    width: 36px;
+    height: 18px;
+    cursor: pointer;
+  }
+  .toggle input { display: none; }
+  .toggle-slider {
+    position: absolute;
+    inset: 0;
+    background: var(--grid);
+    border: 1px solid var(--green-dim);
+    transition: 0.2s;
+  }
+  .toggle-slider::before {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    left: 2px;
+    top: 2px;
+    background: var(--green-dim);
+    transition: 0.2s;
+  }
+  .toggle input:checked + .toggle-slider {
+    border-color: var(--green);
+    background: rgba(0,255,65,0.15);
+  }
+  .toggle input:checked + .toggle-slider::before {
+    background: var(--green);
+    transform: translateX(18px);
+    box-shadow: 0 0 6px var(--green);
+  }
+
+  .log-box {
+    height: 60px;
+    overflow-y: auto;
+    font-size: 0.58rem;
+    color: var(--green-dim);
+    line-height: 1.5;
+    scrollbar-width: thin;
+    scrollbar-color: var(--green-dim) transparent;
+  }
+  .log-box .log-line { margin-bottom: 1px; }
+  .log-box .log-line.hl { color: var(--green); }
+  .log-box .log-line.warn { color: var(--yellow); }
+  .log-box .log-line.err { color: var(--red); }
+
+  .game-over-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(3,10,6,0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    display: none;
+  }
+  .game-over-overlay.show { display: flex; }
+
+  .game-over-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.4rem;
+    font-weight: 900;
+    color: var(--red);
+    text-shadow: 0 0 20px var(--red);
+    letter-spacing: 0.2em;
+  }
+  .game-over-score {
+    font-size: 0.8rem;
+    color: var(--green-dim);
+    letter-spacing: 0.1em;
+  }
+
+  @media (max-width: 600px) {
+    .side-panel { max-width: 100%; width: 100%; flex-direction: row; flex-wrap: wrap; }
+    .panel-box { flex: 1; min-width: 150px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>SNAKE — AGENTE IA</h1>
+<p class="subtitle">BFS PATHFINDING · VISUALIZACIÓN EN TIEMPO REAL</p>
+
+<div class="main-layout">
+  <div class="side-panel">
+
+    <div class="panel-box">
+      <h3>▸ ESTADÍSTICAS</h3>
+      <div class="stat-row"><span class="stat-label">PUNTUACIÓN</span><span class="stat-value" id="s-score">0</span></div>
+      <div class="stat-row"><span class="stat-label">LONGITUD</span><span class="stat-value cyan" id="s-len">3</span></div>
+      <div class="stat-row"><span class="stat-label">PASOS BFS</span><span class="stat-value yellow" id="s-bfs">0</span></div>
+      <div class="stat-row"><span class="stat-label">MODO</span><span class="stat-value" id="s-mode">IA AUTO</span></div>
+      <div style="border-top:1px solid var(--border);margin-top:6px;padding-top:6px;">
+        <div class="legend-item"><div class="legend-dot" style="background:#00ff41;box-shadow:0 0 6px #00ff41"></div> Cabeza</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#00802a"></div> Cuerpo</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ff1744;box-shadow:0 0 6px #ff1744"></div> Comida</div>
+        <div class="legend-item"><div class="legend-dot" style="background:rgba(0,229,255,0.35)"></div> Ruta BFS</div>
+        <div class="legend-item"><div class="legend-dot" style="background:rgba(255,230,0,0.12)"></div> Visitados</div>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <h3>▸ CONTROLES</h3>
+      <button class="btn active" id="btn-ai" onclick="setMode('ai')">🤖 IA AUTOMÁTICA</button>
+      <div style="height:4px"></div>
+      <button class="btn" id="btn-human" onclick="setMode('human')">🎮 JUGAR MANUAL</button>
+      <div style="height:5px"></div>
+      <button class="btn danger" onclick="restartGame()">⟳ REINICIAR</button>
+    </div>
+
+    <div class="panel-box">
+      <h3>▸ VELOCIDAD</h3>
+      <div class="speed-row">
+        <button class="speed-btn" onclick="setSpeed(200)">LENTA</button>
+        <button class="speed-btn active" onclick="setSpeed(100)">NORMAL</button>
+        <button class="speed-btn" onclick="setSpeed(50)">RÁPIDA</button>
+        <button class="speed-btn" onclick="setSpeed(20)">TURBO</button>
+      </div>
+    </div>
+
+    <div class="panel-box">
+      <h3>▸ VISUALIZACIÓN</h3>
+      <div class="toggle-row">
+        <span class="toggle-label">Mostrar ruta BFS</span>
+        <label class="toggle"><input type="checkbox" id="tog-path" checked onchange="togglePath()"><span class="toggle-slider"></span></label>
+      </div>
+      <div class="toggle-row">
+        <span class="toggle-label">Mostrar visitados</span>
+        <label class="toggle"><input type="checkbox" id="tog-visited" onchange="toggleVisited()"><span class="toggle-slider"></span></label>
+      </div>
+    </div>
+
+    <div class="panel-box" style="grid-column: span 2;">
+      <h3>▸ ALGORITMO</h3>
+      <p class="algo-desc">
+        <span>Estrategia 1:</span> BFS a la comida + <span>Flood Fill</span> para verificar espacio seguro tras comer.&nbsp;&nbsp;
+        <span>Estrategia 2:</span> Si comer es riesgoso, sigue su propia cola para sobrevivir.&nbsp;&nbsp;
+        <span>Estrategia 3:</span> Elige el movimiento con más espacio libre calculado.
+      </p>
+    </div>
+
+    <div class="panel-box" style="grid-column: span 2;">
+      <h3>▸ LOG DEL AGENTE</h3>
+      <div class="log-box" id="log"></div>
+    </div>
+
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="c"></canvas>
+    <div class="game-over-overlay" id="overlay">
+      <div class="game-over-title">COLISIÓN</div>
+      <div class="game-over-score" id="overlay-score"></div>
+      <button class="btn" onclick="restartGame()" style="width:140px;margin-top:6px;">REINICIAR</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const CELL = 16;
+const COLS = 26;
+const ROWS = 26;
+const W = COLS * CELL;
+const H = ROWS * CELL;
+
+const canvas = document.getElementById('c');
+canvas.width = W;
+canvas.height = H;
+const ctx = canvas.getContext('2d');
+
+let snake, food, dir, score, gameRunning, aiMode, gameLoopId;
+let showPath = true, showVisited = false;
+let bfsPath = [], bfsVisited = [];
+let speed = 100;
+let humanDir = null;
+
+const dirs = [
+  {dx:0,dy:-1,name:'↑'},
+  {dx:1,dy:0,name:'→'},
+  {dx:0,dy:1,name:'↓'},
+  {dx:-1,dy:0,name:'←'}
+];
+
+function initGame() {
+  snake = [
+    {x:13,y:13},
+    {x:12,y:13},
+    {x:11,y:13}
+  ];
+  dir = {dx:1,dy:0};
+  humanDir = {dx:1,dy:0};
+  score = 0;
+  placeFood();
+  gameRunning = true;
+  bfsPath = [];
+  bfsVisited = [];
+  document.getElementById('overlay').classList.remove('show');
+  updateStats();
+}
+
+function placeFood() {
+  let pos;
+  do {
+    pos = {x: Math.floor(Math.random()*COLS), y: Math.floor(Math.random()*ROWS)};
+  } while (snake.some(s => s.x===pos.x && s.y===pos.y));
+  food = pos;
+}
+
+// BFS
+function bfs(head, target, snakeBody) {
+  const blocked = new Set(snakeBody.slice(0,-1).map(s=>`${s.x},${s.y}`));
+  const queue = [{x:head.x, y:head.y, path:[]}];
+  const visited = new Set([`${head.x},${head.y}`]);
+  const visitedCells = [];
+
+  while (queue.length) {
+    const {x,y,path} = queue.shift();
+    visitedCells.push({x,y});
+
+    for (const d of dirs) {
+      const nx = x+d.dx, ny = y+d.dy;
+      const key = `${nx},${ny}`;
+      if (nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+      if (blocked.has(key) || visited.has(key)) continue;
+      const newPath = [...path, {x:nx,y:ny}];
+      if (nx===target.x && ny===target.y) {
+        return {path: newPath, visited: visitedCells};
+      }
+      visited.add(key);
+      queue.push({x:nx,y:ny,path:newPath});
+    }
+  }
+  return {path: [], visited: visitedCells};
+}
+
+// Flood fill: count reachable cells from a position given a snake state
+function floodFill(pos, snakeBody) {
+  const blocked = new Set(snakeBody.map(s=>`${s.x},${s.y}`));
+  const queue = [{x:pos.x, y:pos.y}];
+  const visited = new Set([`${pos.x},${pos.y}`]);
+  let count = 0;
+  while(queue.length) {
+    const {x,y} = queue.shift();
+    count++;
+    for(const d of dirs) {
+      const nx=x+d.dx, ny=y+d.dy;
+      const key=`${nx},${ny}`;
+      if(nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+      if(blocked.has(key)||visited.has(key)) continue;
+      visited.add(key);
+      queue.push({x:nx,y:ny});
+    }
+  }
+  return count;
+}
+
+// BFS to tail (to check escape route exists after eating)
+function bfsToTail(head, snakeBody) {
+  const tail = snakeBody[snakeBody.length-1];
+  const blocked = new Set(snakeBody.slice(0,-1).map(s=>`${s.x},${s.y}`));
+  const queue = [{x:head.x,y:head.y,path:[]}];
+  const visited = new Set([`${head.x},${head.y}`]);
+  while(queue.length) {
+    const {x,y,path} = queue.shift();
+    for(const d of dirs) {
+      const nx=x+d.dx, ny=y+d.dy;
+      const key=`${nx},${ny}`;
+      if(nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+      if(blocked.has(key)||visited.has(key)) continue;
+      const newPath=[...path,{x:nx,y:ny}];
+      if(nx===tail.x&&ny===tail.y) return newPath;
+      visited.add(key);
+      queue.push({x:nx,y:ny,path:newPath});
+    }
+  }
+  return [];
+}
+
+// Check if moving to nextHead is safe (enough open space)
+function isSafeMove(nextHead, snakeAfterMove) {
+  const space = floodFill(nextHead, snakeAfterMove);
+  // Need at least half the snake length in free space
+  return space >= Math.max(snake.length * 0.5, 8);
+}
+
+function getAIMove() {
+  const head = snake[0];
+  const result = bfs(head, food, snake);
+  bfsVisited = result.visited;
+
+  // --- Strategy 1: BFS to food with safety check ---
+  if (result.path.length > 0) {
+    const next = result.path[0];
+    const totalCells = COLS * ROWS;
+    const fillRatio = snake.length / totalCells;
+
+    // Simulate snake after following entire path and eating
+    let simSnake = [...snake];
+    for (const step of result.path) {
+      simSnake = [{x:step.x,y:step.y}, ...simSnake]; // move head
+    }
+    // ate food so don't remove tail (already longer by 1), trim rest
+    simSnake = simSnake.slice(0, snake.length + 1);
+
+    const newHead = result.path[result.path.length - 1];
+    const spaceAfterEat = floodFill(newHead, simSnake);
+    const spaceNow = floodFill(next, [next, ...snake.slice(0,-1)]);
+
+    // Minimum safe space = snake length + some buffer
+    const minSafe = Math.max(snake.length + 4, 10);
+    const safeToEat = spaceAfterEat >= minSafe;
+
+    if (safeToEat || fillRatio < 0.25 || result.path.length <= 2) {
+      bfsPath = result.path;
+      addLog(`→ comida: ${result.path.length} pasos | espacio post: ${spaceAfterEat}`, 'hl');
+      return {dx: next.x-head.x, dy: next.y-head.y};
+    }
+    addLog(`comida riesgosa (espacio post:${spaceAfterEat}<${minSafe}) → sobrevivir`, 'warn');
+  }
+
+  // --- Strategy 2: Follow tail (keeps options open) ---
+  bfsPath = [];
+  const tailPath = bfsToTail(head, snake);
+  if (tailPath.length > 0) {
+    bfsPath = tailPath;
+    const next = tailPath[0];
+    // Double-check this move leaves enough space
+    const spaceCheck = floodFill(next, [next, ...snake.slice(0,-1)]);
+    addLog(`→ cola (${tailPath.length} pasos | espacio:${spaceCheck})`, 'warn');
+    return {dx: next.x-head.x, dy: next.y-head.y};
+  }
+
+  // --- Strategy 3: Best open space move ---
+  addLog('→ máximo espacio libre', 'warn');
+  let bestMove = null, bestSpace = -1;
+  for(const d of dirs) {
+    const nx=head.x+d.dx, ny=head.y+d.dy;
+    if(nx<0||nx>=COLS||ny<0||ny>=ROWS) continue;
+    if(snake.some(s=>s.x===nx&&s.y===ny)) continue;
+    const newSnake = [{x:nx,y:ny}, ...snake.slice(0,-1)];
+    const space = floodFill({x:nx,y:ny}, newSnake);
+    if(space > bestSpace) { bestSpace=space; bestMove=d; }
+  }
+  if(bestMove) return bestMove;
+
+  return dir;
+}
+
+function step() {
+  if (!gameRunning) return;
+
+  const move = aiMode ? getAIMove() : humanDir;
+  dir = move;
+
+  const head = {x: snake[0].x+dir.dx, y: snake[0].y+dir.dy};
+
+  // Wall collision
+  if (head.x<0||head.x>=COLS||head.y<0||head.y>=ROWS) {
+    gameOver(); return;
+  }
+  // Self collision
+  if (snake.some(s=>s.x===head.x&&s.y===head.y)) {
+    gameOver(); return;
+  }
+
+  snake.unshift(head);
+
+  if (head.x===food.x && head.y===food.y) {
+    score += 10;
+    addLog(`✓ Comida obtenida. Puntos: ${score}`, 'hl');
+    placeFood();
+    if (aiMode) { bfsPath=[]; bfsVisited=[]; }
+  } else {
+    snake.pop();
+  }
+
+  updateStats();
+  draw();
+}
+
+function draw() {
+  // Background
+  ctx.fillStyle = '#030a06';
+  ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle = '#071a0c';
+  ctx.lineWidth = 0.5;
+  for(let x=0;x<=COLS;x++){ctx.beginPath();ctx.moveTo(x*CELL,0);ctx.lineTo(x*CELL,H);ctx.stroke();}
+  for(let y=0;y<=ROWS;y++){ctx.beginPath();ctx.moveTo(0,y*CELL);ctx.lineTo(W,y*CELL);ctx.stroke();}
+
+  // Visited cells
+  if (showVisited && bfsVisited.length) {
+    ctx.fillStyle = 'rgba(255,230,0,0.06)';
+    for(const c of bfsVisited) {
+      ctx.fillRect(c.x*CELL+1,c.y*CELL+1,CELL-2,CELL-2);
+    }
+  }
+
+  // BFS path
+  if (showPath && bfsPath.length) {
+    ctx.fillStyle = 'rgba(0,229,255,0.18)';
+    for(let i=0;i<bfsPath.length;i++) {
+      const c=bfsPath[i];
+      const alpha = 0.25 - (i/bfsPath.length)*0.2;
+      ctx.fillStyle = `rgba(0,229,255,${alpha+0.05})`;
+      ctx.fillRect(c.x*CELL+2,c.y*CELL+2,CELL-4,CELL-4);
+    }
+    // Path line
+    if(bfsPath.length>1) {
+      ctx.strokeStyle = 'rgba(0,229,255,0.3)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3,4]);
+      ctx.beginPath();
+      ctx.moveTo(snake[0].x*CELL+CELL/2, snake[0].y*CELL+CELL/2);
+      for(const c of bfsPath) ctx.lineTo(c.x*CELL+CELL/2, c.y*CELL+CELL/2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // Food
+  const fx=food.x*CELL, fy=food.y*CELL;
+  ctx.fillStyle = '#ff1744';
+  ctx.shadowColor='#ff1744';
+  ctx.shadowBlur=12;
+  ctx.fillRect(fx+2,fy+2,CELL-4,CELL-4);
+  ctx.shadowBlur=0;
+  // pulse ring
+  const t = Date.now()/400;
+  const ring = (Math.sin(t)*2+4);
+  ctx.strokeStyle='rgba(255,23,68,0.4)';
+  ctx.lineWidth=1;
+  ctx.strokeRect(fx+2-ring,fy+2-ring,CELL-4+ring*2,CELL-4+ring*2);
+
+  // Snake body
+  for(let i=snake.length-1;i>=0;i--) {
+    const s=snake[i];
+    const isHead = i===0;
+    if(isHead) {
+      ctx.fillStyle='#00ff41';
+      ctx.shadowColor='#00ff41';
+      ctx.shadowBlur=16;
+    } else {
+      const fade = 1-(i/snake.length)*0.6;
+      ctx.fillStyle=`rgba(0,${Math.floor(128*fade+40)},${Math.floor(40*fade)},1)`;
+      ctx.shadowBlur=0;
+    }
+    const pad = isHead?1:2;
+    ctx.fillRect(s.x*CELL+pad,s.y*CELL+pad,CELL-pad*2,CELL-pad*2);
+
+    // Head direction indicator
+    if(isHead) {
+      ctx.fillStyle='#030a06';
+      ctx.shadowBlur=0;
+      const ex=s.x*CELL+CELL/2+dir.dx*4;
+      const ey=s.y*CELL+CELL/2+dir.dy*4;
+      ctx.beginPath();
+      ctx.arc(ex,ey,2,0,Math.PI*2);
+      ctx.fill();
+    }
+  }
+  ctx.shadowBlur=0;
+}
+
+function gameOver() {
+  gameRunning = false;
+  bfsPath = [];
+  addLog(`⚠ COLISIÓN — Longitud final: ${snake.length}`, 'err');
+  document.getElementById('overlay-score').textContent = `LONGITUD: ${snake.length} | PUNTOS: ${score}`;
+  document.getElementById('overlay').classList.add('show');
+}
+
+function restartGame() {
+  if(gameLoopId) clearInterval(gameLoopId);
+  initGame();
+  startLoop();
+}
+
+function startLoop() {
+  if(gameLoopId) clearInterval(gameLoopId);
+  gameLoopId = setInterval(()=>{
+    step();
+    draw();
+  }, speed);
+}
+
+function setMode(m) {
+  aiMode = m==='ai';
+  document.getElementById('btn-ai').classList.toggle('active', aiMode);
+  document.getElementById('btn-human').classList.toggle('active', !aiMode);
+  document.getElementById('s-mode').textContent = aiMode ? 'IA AUTO' : 'MANUAL';
+  if(!aiMode){ bfsPath=[]; bfsVisited=[]; draw(); }
+  addLog(aiMode ? 'Modo IA activado' : 'Modo manual activado', 'hl');
+}
+
+function setSpeed(s) {
+  speed=s;
+  document.querySelectorAll('.speed-btn').forEach((b,i)=>{
+    b.classList.toggle('active',[200,100,50,20][i]===s);
+  });
+  if(gameRunning) startLoop();
+}
+
+function togglePath(){ showPath=document.getElementById('tog-path').checked; draw(); }
+function toggleVisited(){ showVisited=document.getElementById('tog-visited').checked; draw(); }
+
+function updateStats() {
+  document.getElementById('s-score').textContent=score;
+  document.getElementById('s-len').textContent=snake.length;
+  document.getElementById('s-bfs').textContent=bfsVisited.length||bfsPath.length;
+}
+
+const logLines=[];
+function addLog(msg, type='') {
+  const el=document.getElementById('log');
+  const div=document.createElement('div');
+  div.className='log-line'+(type?' '+type:'');
+  const ts=new Date().toLocaleTimeString('es',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  div.textContent=`[${ts}] ${msg}`;
+  el.appendChild(div);
+  while(el.children.length>40) el.removeChild(el.firstChild);
+  el.scrollTop=el.scrollHeight;
+}
+
+// Keyboard
+document.addEventListener('keydown',e=>{
+  if(!aiMode){
+    const map={ArrowUp:{dx:0,dy:-1},ArrowDown:{dx:0,dy:1},ArrowLeft:{dx:-1,dy:0},ArrowRight:{dx:1,dy:0},
+               w:{dx:0,dy:-1},s:{dx:0,dy:1},a:{dx:-1,dy:0},d:{dx:1,dy:0}};
+    const nd=map[e.key];
+    if(nd && !(nd.dx===-dir.dx && nd.dy===-dir.dy)) { humanDir=nd; e.preventDefault(); }
+  }
+  if(e.key==='r'||e.key==='R') restartGame();
+});
+
+// Init
+aiMode=true;
+initGame();
+startLoop();
+addLog('Agente IA iniciado — BFS activo','hl');
+draw();
+
+// Redraw food pulse continuously
+setInterval(()=>{ if(gameRunning) draw(); }, 80);
+</script>
+</body>
+</html>
